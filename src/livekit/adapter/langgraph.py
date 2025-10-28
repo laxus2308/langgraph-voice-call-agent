@@ -17,7 +17,7 @@ References:
 from typing import Any, Optional
 import base64
 from httpx import HTTPStatusError
-from livekit.agents import llm
+from livekit.agents import llm, JobContext
 from livekit.agents.types import (
     APIConnectOptions,
     DEFAULT_API_CONNECT_OPTIONS,
@@ -57,6 +57,7 @@ class LangGraphStream(llm.LLMStream):
         self,
         llm: llm.LLM,
         *,
+        ctx: JobContext,
         chat_ctx: llm.ChatContext,
         tools: list[FunctionTool | RawFunctionTool],
         conn_options: APIConnectOptions,
@@ -64,6 +65,7 @@ class LangGraphStream(llm.LLMStream):
     ):
         super().__init__(llm, chat_ctx=chat_ctx, tools=tools, conn_options=conn_options)
         self._graph = graph
+        self._ctx = ctx
 
     async def _run(self):
         """Consume LangGraph stream and emit LiveKit ChatChunks."""
@@ -83,7 +85,30 @@ class LangGraphStream(llm.LLMStream):
             else:
                 input_state = Command(resume=(interrupt.value, used_messages))
         else:
-            input_state = state
+            # Try to fetch the latest persisted graph state
+            try:
+                input_state_snapshot = await self._graph.aget_state(config=self._llm._config)
+                input_state = input_state_snapshot.values if input_state_snapshot else self._ctx.proc.userdata["initialConversationState"]
+            except HTTPStatusError as e:
+                if e.response.status_code == 404:
+                    # Thread not found (first run), use initial state
+                    logger.info("Thread not found, using initial conversation state")
+                    input_state = self._ctx.proc.userdata["initialConversationState"]
+                else:
+                    # Other HTTP errors, log and fallback
+                    logger.warning(f"HTTP error fetching graph state: {e}")
+                    input_state = self._ctx.proc.userdata["initialConversationState"]
+            except Exception as e:
+                # General errors (e.g., network issues), log and fallback
+                logger.warning(f"Failed to fetch graph state: {e}")
+                input_state = self._ctx.proc.userdata["initialConversationState"]
+
+            # Merge with new messages (prioritize new messages)
+            input_state = {
+                **input_state,
+                **state,  # Overwrite with latest messages
+            }
+            print("📝 Invoking LangGraph with state:", input_state)
 
         try:
             # LangGraph astream with explicit modes (messages, custom)
@@ -297,10 +322,11 @@ class LangGraphAdapter(llm.LLM):
     See LiveKit LLM.chat signature and LLMStream contract in the docs.
     """
 
-    def __init__(self, graph: Any, config: dict[str, Any] | None = None):
+    def __init__(self, graph: Any, ctx: JobContext, config: dict[str, Any] | None = None):
         super().__init__()
         self._graph = graph
         self._config = config
+        self._ctx = ctx
 
     def chat(
         self,
@@ -320,8 +346,10 @@ class LangGraphAdapter(llm.LLM):
         """
         return LangGraphStream(
             self,
+            ctx=self._ctx,
             chat_ctx=chat_ctx,
             tools=tools or [],
             conn_options=conn_options,
             graph=self._graph,
+
         )

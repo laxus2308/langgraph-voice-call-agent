@@ -1,10 +1,8 @@
 {
     "graphs": {
-        "todo_agent": "./src/langgraph/agent.py:agent"
+        "interview_agent": "./src/langgraph/graph_agent.py:create_interview_graph"
     },
     "env": ".env",
-    "dependencies": [
-        "."
-    ],
+    "dependencies": ["."],
     "dockerfile_lines": []
 }

@@ -1,5 +1,5 @@
 # LiveKit Voice Pipeline Agent - Local Development Setup
-# 
+#
 # This Docker Compose file sets up a local LiveKit server for development.
 # For production deployment, use LiveKit Cloud instead.
 #
@@ -15,27 +15,26 @@ services:
     image: livekit/livekit-server:latest
     container_name: livekit-server
     restart: unless-stopped
-    
+
     # Server configuration for local development
-    command: >
-      --dev                    # Development mode (debug logging, insecure)
-      --bind 0.0.0.0           # Bind to all interfaces
-      --keys "devkey: secret"  # Development API keys (NOT for production)
-    
+    # Development mode with debug logging, bind to all interfaces
+    command: --dev --bind 0.0.0.0
+
     # Port mappings for LiveKit services
     ports:
-      - "7880:7880"           # HTTP/WebSocket API (signaling)
-      - "7881:7881"           # TURN/TLS server
-      - "7882:7882/udp"       # UDP for WebRTC media traffic
-    
+      - "7880:7880" # HTTP/WebSocket API (signaling)
+      - "7881:7881" # TURN/TLS server
+      - "7882:7882/udp" # UDP for WebRTC media traffic
+
     # Environment variables for server configuration
     environment:
       # API Authentication (development keys)
       LIVEKIT_KEYS: "devkey: secret"
+
     # Network configuration
     networks:
       - livekit-network
-    
+
     # Volume for persistent data (optional)
     volumes:
       - livekit-data:/data
@@ -51,7 +50,6 @@ volumes:
   livekit-data:
     driver: local
     name: livekit-data
-
 # Development vs Production Configuration
 #
 # LOCAL DEVELOPMENT (current setup):
