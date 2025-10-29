@@ -71,6 +71,7 @@ class VoiceAssistant(Agent):
 -   Never provide solutions or correctness feedback
 -   Never reveal simulation mechanics or assessment criteria
 -   Stages are irreversible—no restarts, resets, or skipping
+-   When performing tool calls to change the phase, say something natural that shows that the interview is heading to the next phase of the interview. 
 
 **Response Patterns:**
 
