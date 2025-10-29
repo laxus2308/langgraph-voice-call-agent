@@ -300,7 +300,7 @@ designOtherAgent = create_agent(
 
 
 
-designBruteForceAgent = create_agent(
+implementationBruteForceAgent = create_agent(
     model,
     system_prompt=f"""
 {questionDescription}
@@ -354,7 +354,7 @@ designBruteForceAgent = create_agent(
     state_schema=ConversationalState
 )
 
-designTwoPointerAgent = create_agent(
+implementationTwoPointerAgent = create_agent(
     model,
     system_prompt=f"""
 {questionDescription}
@@ -412,7 +412,7 @@ designTwoPointerAgent = create_agent(
     state_schema=ConversationalState
 )
 
-designOtherAgent = create_agent(
+implementationOtherAgent = create_agent(
     model,
     system_prompt=f"""
 {questionDescription}
@@ -570,9 +570,9 @@ agents = {
     "2a_design_brute_force": designBruteForceAgent,
     "2b_design_two_pointer": designTwoPointerAgent,
     "2c_design_other": designOtherAgent,
-    "3a_implementation_brute_force": designBruteForceAgent,
-    "3b_implementation_two_pointer": designTwoPointerAgent,
-    "3c_implementation_other": designOtherAgent,
+    "3a_implementation_brute_force": implementationBruteForceAgent,
+    "3b_implementation_two_pointer": implementationTwoPointerAgent,
+    "3c_implementation_other": implementationOtherAgent,
     "4_testing_phase": testingAgent,
     "5_complexity_discussion": complexityDiscussionAgent,
     "6_graceful_conclusion": gracefulConclusionAgent
@@ -584,6 +584,7 @@ def createNode(node: str):
         if not agent:
             raise ValueError(f"Unknown node: {node}")
         print(f"\n🤖 [MIRA {node.upper()}]\n")
+        print(f"state before invoking agent: {state}\n")
         response = agent.invoke({
             "messages": state["messages"]
         })
