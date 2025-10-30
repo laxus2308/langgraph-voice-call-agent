@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 from langgraph.pregel.remote import RemoteGraph
 from livekit.agents import Agent, AgentSession, get_job_context
-from livekit.plugins import deepgram, silero, hume, openai, langchain
+from livekit.plugins import deepgram, silero, hume, openai, langchain, google
 from livekit.plugins.turn_detector.english import EnglishModel
 from livekit.agents import (
     AutoSubscribe,
@@ -23,7 +23,7 @@ from livekit.agents.llm import ChatContext, ImageContent, ChatMessage
 from livekit import rtc
 import logfire
 
-from src.langgraph.graph_agent import ConversationalState
+from src.langgraph.graph_agent import ConversationalState, create_interview_graph
 from .adapter.langgraph import LangGraphAdapter
 from livekit.agents.telemetry import set_tracer_provider
 from opentelemetry import trace
@@ -71,7 +71,8 @@ class VoiceAssistant(Agent):
 -   Never provide solutions or correctness feedback
 -   Never reveal simulation mechanics or assessment criteria
 -   Stages are irreversible—no restarts, resets, or skipping
--   When performing tool calls to change the phase, say something natural that shows that the interview is heading to the next phase of the interview. 
+-   When you triggering a tool call, keep content empty. After triggering the tool call, say something natural and short, to link with next phase. The next phase will generate a response for something more substantial. 
+- Keep the conversation natural and flowing.
 
 **Response Patterns:**
 
@@ -180,11 +181,13 @@ async def entrypoint(ctx: JobContext):
     )
 
     # LangGraph dev server URL (override via LANGGRAPH_URL)
-    langgraph_url = os.getenv("LANGGRAPH_URL", "http://localhost:2024")
+    # langgraph_url = os.getenv("LANGGRAPH_URL", "http://localhost:2024")
 
-    # Remote LangGraph compiled graph. Ensure the LangGraph server is running.
-    # RemoteGraph: https://github.com/langchain-ai/langgraph/blob/main/docs/docs/how-tos/use-remote-graph.md
-    graph = RemoteGraph("interview_agent", url=langgraph_url)
+    # # Remote LangGraph compiled graph. Ensure the LangGraph server is running.
+    # # RemoteGraph: https://github.com/langchain-ai/langgraph/blob/main/docs/docs/how-tos/use-remote-graph.md
+    # graph = RemoteGraph("interview_agent", url=langgraph_url)
+
+    graph = create_interview_graph(True)
 
     ctx.proc.userdata["initialConversationState"] = ConversationalState(
         messages=[],
@@ -198,7 +201,13 @@ async def entrypoint(ctx: JobContext):
     # AgentSession wiring & options: https://github.com/livekit/agents/blob/main/README.md#_snippet_1
     session = AgentSession(
         vad=ctx.proc.userdata["vad"],
-        stt=openai.STT(model="gpt-4o-mini-transcribe"),
+        # stt=openai.STT(model="gpt-4o-mini-transcribe"),
+        stt=google.STT(
+            model="latest_long",
+            location="asia-southeast1",
+            spoken_punctuation=True,
+            credentials_file="/Users/admin/Documents/GitHub/langgraph-voice-call-agent/credentials_file.json"
+        ),
         llm=LangGraphAdapter(
             graph,
             ctx=ctx,
@@ -209,7 +218,12 @@ async def entrypoint(ctx: JobContext):
         #     graph,
         #     config={"configurable": {"thread_id": thread_id}} if thread_id else {},
         # ),
-        tts=openai.TTS(model="gpt-4o-mini-tts"),
+        tts= google.TTS(
+            language="en-US",
+            location="asia-southeast1",
+            voice_name="en-US-Chirp3-HD-Despina", # -Leda, -Despina, -F
+            credentials_file="/Users/admin/Documents/GitHub/langgraph-voice-call-agent/credentials_file.json"
+        ),
         turn_detection=EnglishModel(),
         min_endpointing_delay=0.8,
         max_endpointing_delay=6.0,
@@ -220,6 +234,8 @@ async def entrypoint(ctx: JobContext):
         try:
             raw = packet.data
             data = json.loads(raw.decode())
+            ctx.proc.userdata["latestCode"] = data.get("code", "")
+            logger.info(f"code updated: {ctx.proc.userdata['latestCode']}")
 
         except Exception as e:
             logger.error(f"Error decoding data packet: {e}")

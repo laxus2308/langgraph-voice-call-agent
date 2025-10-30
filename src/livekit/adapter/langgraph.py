@@ -70,6 +70,7 @@ class LangGraphStream(llm.LLMStream):
     async def _run(self):
         """Consume LangGraph stream and emit LiveKit ChatChunks."""
         state = self._chat_ctx_to_state()
+        print("intitial state:", self._ctx.proc.userdata["initialConversationState"])
 
         # see if we need to respond to an interrupt (resume)
         if interrupt := await self._get_interrupt():
@@ -88,7 +89,9 @@ class LangGraphStream(llm.LLMStream):
             # Try to fetch the latest persisted graph state
             try:
                 input_state_snapshot = await self._graph.aget_state(config=self._llm._config)
-                input_state = input_state_snapshot.values if input_state_snapshot else self._ctx.proc.userdata["initialConversationState"]
+                print("reach behind input state snapshot")
+                input_state = input_state_snapshot.values if input_state_snapshot and input_state_snapshot.values else self._ctx.proc.userdata["initialConversationState"]
+                print("fetched input state:", input_state)
             except HTTPStatusError as e:
                 if e.response.status_code == 404:
                     # Thread not found (first run), use initial state
@@ -102,6 +105,7 @@ class LangGraphStream(llm.LLMStream):
                 # General errors (e.g., network issues), log and fallback
                 logger.warning(f"Failed to fetch graph state: {e}")
                 input_state = self._ctx.proc.userdata["initialConversationState"]
+            print("input state before merge:", input_state)
 
             # Merge with new messages (prioritize new messages)
             input_state = {
@@ -113,6 +117,8 @@ class LangGraphStream(llm.LLMStream):
         try:
             # LangGraph astream with explicit modes (messages, custom)
             # https://github.com/langchain-ai/langgraph/blob/main/docs/docs/how-tos/streaming.md
+
+            # TODO: Filter out the special flag from stream <NEXT_NODE_ID>:
             async for mode, data in self._graph.astream(
                 input_state, config=self._llm._config, stream_mode=["messages", "custom"]
             ):
@@ -263,7 +269,7 @@ class LangGraphStream(llm.LLMStream):
 
         Accepts:
           - str content
-          - message-like objects with .content (str)
+          - message-like objects with .content (str or list)
           - dicts with {id?, content?}
           - lists where first element carries the content
         Returns None when content is missing or not a string.
@@ -276,12 +282,41 @@ class LangGraphStream(llm.LLMStream):
 
         if isinstance(msg, str):
             content = msg
-        elif hasattr(msg, "content") and isinstance(msg.content, str):
+        elif hasattr(msg, "content"):
             request_id = getattr(msg, "id", None)
-            content = msg.content
+            raw_content = msg.content
+            if isinstance(raw_content, str):
+                content = raw_content
+            elif isinstance(raw_content, list):
+                # Extract text from list (e.g., multimodal content)
+                text_parts = []
+                for part in raw_content:
+                    if isinstance(part, str):
+                        text_parts.append(part)
+                    elif isinstance(part, dict) and part.get("type") == "text":
+                        text_parts.append(part.get("text", ""))
+                    # Ignore non-text parts (e.g., images) for now
+                content = " ".join(text_parts) if text_parts else ""
+            else:
+                logger.warning(f"Unsupported content type in message: {type(raw_content)}")
+                return None
         elif isinstance(msg, dict):
             request_id = msg.get("id")
-            content = msg.get("content")
+            raw_content = msg.get("content")
+            if isinstance(raw_content, str):
+                content = raw_content
+            elif isinstance(raw_content, list):
+                # Extract text from list (e.g., multimodal content)
+                text_parts = []
+                for part in raw_content:
+                    if isinstance(part, str):
+                        text_parts.append(part)
+                    elif isinstance(part, dict) and part.get("type") == "text":
+                        text_parts.append(part.get("text", ""))
+                    # Ignore non-text parts (e.g., images) for now
+                content = " ".join(text_parts) if text_parts else ""
+            else:
+                content = str(raw_content) if raw_content else ""
         elif isinstance(msg, list):
             # Handle case where msg is a list - try to extract content from first item
             if msg and len(msg) > 0:
@@ -306,7 +341,7 @@ class LangGraphStream(llm.LLMStream):
 
         # Ensure content is a string
         if not isinstance(content, str):
-            logger.warning(f"Content is not a string: {type(content)}")
+            logger.warning(f"Content is not a string: {type(content)}, content: {content}")
             return None
 
         return LangGraphStream._create_livekit_chunk(content, id=request_id)

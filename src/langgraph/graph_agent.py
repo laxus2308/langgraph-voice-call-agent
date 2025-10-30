@@ -12,6 +12,7 @@ from langchain.tools import tool, ToolRuntime, InjectedToolCallId
 from dotenv import load_dotenv
 from langchain_core.runnables import RunnableConfig
 from langgraph.prebuilt import ToolNode
+from langgraph.checkpoint.memory import InMemorySaver
 load_dotenv()
 import logfire
 # Define allowed transitions (adjacency map) for reachability validation
@@ -42,7 +43,7 @@ Traverse the current array from left to right.
 If you are reading any value that is present in nums1 and nums2 you are allowed to change your path to the other array. (Only one repeated value is considered in the valid path).
 The score is defined as the sum of unique values in a valid path.
 
-Return the maximum score you can obtain of all possible valid paths. Since the answer may be too large, return it modulo 109 + 7.
+Return the maximum score you can obtain of all possible valid paths. Since the answer may be too large, return it modulo 10^9 + 7.
 """
 
 # Maintain the state 
@@ -73,13 +74,13 @@ def createTool(prompt, toolName, nextNode):
 
 
 goToProblemDesignTool = createTool(
-    prompt="When candidate confirms readiness or indicates they're ready to begin, or the time allocated is up.",
+    prompt="When candidate confirms readiness or indicates they're ready to begin, or the time allocated is up. After calling this tool, simply say 'Let's move on to the question shall we?'",
     toolName="go_to_2_problem_design",
     nextNode="2_problem_design"
 )
 
 goToDesignBruteForceTool = createTool(
-    prompt="When candidate proposes generating all possible paths or exploring every switch combination",
+    prompt="When candidate proposes generating all possible paths or exploring every switch combination. After calling this tool, simply say 'Alright, let's discuss how that would work.'",
     toolName="go_to_design_brute_force",
     nextNode="2a_design_brute_force"
 )
@@ -584,14 +585,13 @@ def createNode(node: str):
         if not agent:
             raise ValueError(f"Unknown node: {node}")
         print(f"\n🤖 [MIRA {node.upper()}]\n")
-        print(f"state before invoking agent: {state}\n")
         response = agent.invoke({
             "messages": state["messages"]
         })
         updateState = {}
         if "messages" in response:
             updateState["messages"] = response["messages"]
-            print("response: ", response["messages"] )
+            logfire.info(f"response in {node}", extra={"messages": response["messages"]})
         if "currentNode" in response:
             updateState["currentNode"] = response["currentNode"]
 
@@ -626,7 +626,7 @@ complexityDiscussionNode = createNode("5_complexity_discussion")
 gracefulConclusionNode = createNode("6_graceful_conclusion")
 
 
-def create_interview_graph():
+def create_interview_graph(isLocal: bool=True):
     """Create the interview graph with single-node-per-call execution pattern."""    
     graph = StateGraph(state_schema=ConversationalState)
 
@@ -650,7 +650,11 @@ def create_interview_graph():
 
     graph.add_edge(START, "dispatcher")
 
-    return graph.compile()
+    if isLocal:
+        checkpointer = InMemorySaver()
+        return graph.compile(checkpointer=checkpointer)
+    else:
+        return graph.compile()
 
 
 ####################
