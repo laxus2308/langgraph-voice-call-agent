@@ -76,23 +76,27 @@ class LangGraphStream(llm.LLMStream):
             used_messages = [AIMessage(interrupt.value)]
             # resume with last user content if any
             last_user = next(
-                (m for m in reversed(state.get("messages", [])) if isinstance(m, HumanMessage)),
+                (m for m in reversed(state.get("messages", []))
+                 if isinstance(m, HumanMessage)),
                 None,
             )
             if last_user:
                 used_messages.append(last_user)
-                input_state = Command(resume=(last_user.content, used_messages))
+                input_state = Command(
+                    resume=(last_user.content, used_messages))
             else:
                 input_state = Command(resume=(interrupt.value, used_messages))
         else:
             # Try to fetch the latest persisted graph state
             try:
                 input_state_snapshot = await self._graph.aget_state(config=self._llm._config)
-                input_state = input_state_snapshot.values if input_state_snapshot else self._ctx.proc.userdata["initialConversationState"]
+                input_state = input_state_snapshot.values if input_state_snapshot else self._ctx.proc.userdata[
+                    "initialConversationState"]
             except HTTPStatusError as e:
                 if e.response.status_code == 404:
                     # Thread not found (first run), use initial state
-                    logger.info("Thread not found, using initial conversation state")
+                    logger.info(
+                        "Thread not found, using initial conversation state")
                     input_state = self._ctx.proc.userdata["initialConversationState"]
                 else:
                     # Other HTTP errors, log and fallback
@@ -114,8 +118,10 @@ class LangGraphStream(llm.LLMStream):
             # LangGraph astream with explicit modes (messages, custom)
             # https://github.com/langchain-ai/langgraph/blob/main/docs/docs/how-tos/streaming.md
             async for mode, data in self._graph.astream(
-                input_state, config=self._llm._config, stream_mode=["messages", "custom"]
+                input_state, config=self._llm._config, stream_mode=[
+                    "messages", "custom"]
             ):
+                print('message chunk from LangGraph:', data, mode)
                 if mode == "messages":
                     if data and len(data) > 0:
                         message = data[0]
@@ -163,16 +169,21 @@ class LangGraphStream(llm.LLMStream):
                     elif (LKImageContent and isinstance(c, LKImageContent)) or hasattr(c, "image"):
                         img_obj = getattr(c, "image", None)
                         if isinstance(img_obj, str):
-                            parts.append({"type": "image_url", "image_url": {"url": img_obj}})
+                            parts.append(
+                                {"type": "image_url", "image_url": {"url": img_obj}})
                         else:
                             try:
-                                img_bytes = encode(img_obj, EncodeOptions(format="JPEG"))
+                                img_bytes = encode(
+                                    img_obj, EncodeOptions(format="JPEG"))
                                 data_url = f"data:image/jpeg;base64,{base64.b64encode(img_bytes).decode('utf-8')}"
-                                parts.append({"type": "image_url", "image_url": {"url": data_url}})
+                                parts.append(
+                                    {"type": "image_url", "image_url": {"url": data_url}})
                             except Exception:
-                                logger.warning("Unsupported image in ChatContext; skipping image part")
+                                logger.warning(
+                                    "Unsupported image in ChatContext; skipping image part")
                     else:
-                        logger.warning("Unsupported content type in ChatContext message; skipping")
+                        logger.warning(
+                            "Unsupported content type in ChatContext message; skipping")
                 content_out = parts if parts else (text_content or "")
             else:
                 # Fallback to text only
@@ -228,12 +239,15 @@ class LangGraphStream(llm.LLMStream):
                 elif (LKImageContent and isinstance(c, LKImageContent)) or hasattr(c, "image"):
                     img_obj = getattr(c, "image", None)
                     if isinstance(img_obj, str):
-                        content.append({"type": "image_url", "image_url": {"url": img_obj}})
+                        content.append(
+                            {"type": "image_url", "image_url": {"url": img_obj}})
                     else:
                         try:
-                            img_bytes = encode(img_obj, EncodeOptions(format="JPEG"))
+                            img_bytes = encode(
+                                img_obj, EncodeOptions(format="JPEG"))
                             data_url = f"data:image/jpeg;base64,{base64.b64encode(img_bytes).decode('utf-8')}"
-                            content.append({"type": "image_url", "image_url": {"url": data_url}})
+                            content.append(
+                                {"type": "image_url", "image_url": {"url": data_url}})
                         except Exception:
                             logger.warning("Unsupported image type; skipping")
                 else:
@@ -259,6 +273,7 @@ class LangGraphStream(llm.LLMStream):
     async def _to_livekit_chunk(
         msg: BaseMessageChunk | str | None,
     ) -> llm.ChatChunk | None:
+        print('processing outbound message chunk:', msg)
         """Normalize LangGraph message chunk or string into a ChatChunk.
 
         Accepts:
@@ -282,7 +297,10 @@ class LangGraphStream(llm.LLMStream):
         elif isinstance(msg, dict):
             request_id = msg.get("id")
             content = msg.get("content")
+            if isinstance(content, list):
+                content = content[0]['text']
         elif isinstance(msg, list):
+            print('processing list message chunk:', msg)
             # Handle case where msg is a list - try to extract content from first item
             if msg and len(msg) > 0:
                 first_item = msg[0]
@@ -295,7 +313,8 @@ class LangGraphStream(llm.LLMStream):
                     content = first_item.get("content", "")
                     request_id = first_item.get("id")
                 else:
-                    logger.warning(f"Unsupported message type in list: {type(first_item)}")
+                    logger.warning(
+                        f"Unsupported message type in list: {type(first_item)}")
                     return None
             else:
                 logger.warning("Empty message list received")
