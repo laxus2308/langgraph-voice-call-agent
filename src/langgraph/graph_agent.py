@@ -1,18 +1,17 @@
 import logfire
 import os
-from typing import Annotated
-import uuid
+
+from dotenv import load_dotenv
+
 from langchain.agents import create_agent
-from langchain_core.messages import ToolMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command
-from langchain.tools import tool, InjectedToolCallId
-from dotenv import load_dotenv
 
 from src.langgraph.types import ConversationalState
 from src.langgraph.graph_agent_prompt import questionDescription
+from src.langgraph.utils import createTool
 
 load_dotenv()
 # Define allowed transitions (adjacency map) for reachability validation
@@ -36,25 +35,6 @@ logfire.configure(
 
 
 model = ChatGoogleGenerativeAI(model="gemini-2.5-flash")
-
-
-def createTool(prompt, toolName, nextNode):
-    @tool(description=prompt, name_or_callable=toolName)
-    def custom_tool(
-        tool_call_id: Annotated[str, InjectedToolCallId],
-    ):
-        print(f"🔀 Proceeding to next node: {nextNode}")
-        logfire.info(
-            f"Tool '{toolName}' called. Transitioning to node '{nextNode}'.")
-        return Command(
-            # goto=nextNode,
-            update={
-                "currentNode": nextNode,
-                "messages": [ToolMessage("", tool_call_id=tool_call_id)]
-            }
-        )
-    return custom_tool
-
 
 goToProblemDesignTool = createTool(
     prompt="When candidate confirms readiness or indicates they're ready to begin, or the time allocated is up.",
