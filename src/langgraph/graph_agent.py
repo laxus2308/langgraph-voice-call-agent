@@ -1,18 +1,19 @@
 import logfire
 import os
-from typing import Annotated, Literal, TypedDict, Optional
+from typing import Annotated
 import uuid
 from langchain.agents import create_agent
-from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
-from langgraph.graph.message import add_messages
+from langchain_core.messages import ToolMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain.agents.middleware import dynamic_prompt, ModelRequest
+
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command
-from langchain.tools import tool, ToolRuntime, InjectedToolCallId
+from langchain.tools import tool, InjectedToolCallId
 from dotenv import load_dotenv
-from langchain_core.runnables import RunnableConfig
-from langgraph.prebuilt import ToolNode
+
+from src.langgraph.types import ConversationalState
+from src.langgraph.graph_agent_prompt import questionDescription
+
 load_dotenv()
 # Define allowed transitions (adjacency map) for reachability validation
 # ALLOWED_TRANSITIONS = {
@@ -31,28 +32,7 @@ logfire.configure(
 )
 
 
-questionDescription = """
-## Problem Statement
-You are given two sorted arrays of distinct integers nums1 and nums2.
-
-A valid path is defined as follows:
-
-Choose array nums1 or nums2 to traverse (from index-0).
-Traverse the current array from left to right.
-If you are reading any value that is present in nums1 and nums2 you are allowed to change your path to the other array. (Only one repeated value is considered in the valid path).
-The score is defined as the sum of unique values in a valid path.
-
-Return the maximum score you can obtain of all possible valid paths. Since the answer may be too large, return it modulo 109 + 7.
-"""
-
 # Maintain the state
-
-
-class ConversationalState(TypedDict):
-    """State that gets passed between nodes."""
-    messages: Annotated[list, add_messages]  # Conversation history
-    questionDescription: str  # Description of the coding question
-    currentNode: str  # Current node to execute
 
 
 model = ChatGoogleGenerativeAI(model="gemini-2.5-flash")
