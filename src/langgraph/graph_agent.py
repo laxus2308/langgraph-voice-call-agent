@@ -14,13 +14,6 @@ from src.langgraph.graph_agent_prompt import questionDescription
 from src.langgraph.utils import createTool
 
 load_dotenv()
-# Define allowed transitions (adjacency map) for reachability validation
-# ALLOWED_TRANSITIONS = {
-#     "introduction": ["question"],
-#     "question": ["conclusion"],
-#     "conclusion": []  # Terminal node
-# }
-
 
 load_dotenv(dotenv_path=".env")
 logfire.configure(
