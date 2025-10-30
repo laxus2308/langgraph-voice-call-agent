@@ -45,9 +45,10 @@ logfire.configure(
 provider = trace.get_tracer_provider()
 set_tracer_provider(provider)
 
+
 class VoiceAssistant(Agent):
     """Voice-only agent for conducting technical coding interviews."""
-    
+
     def __init__(self) -> None:
         # Video features commented out for voice-only mode
         # self._latest_frame = None
@@ -92,12 +93,12 @@ _"Hey, let's keep this professional! Can we bring the focus back to the task? Wh
         # await self.session.say(
         #     text="Hi there, I am Mira. I'm your AI coding interview assistant. Let me know when you are ready to get started.",
         # )
-    
+
     def getTimeContext(self):
         ctx = self.session.userdata["ctx"]
         startTime = ctx.proc.userdata.get("startTime")
         # startTime = self.session.userdata["ctx"].get("startTime")
-        # durationMinutes = 15 
+        # durationMinutes = 15
 
         elapsedTime = datetime.now() - startTime
         elapsedMinutes = elapsedTime.total_seconds() / 60
@@ -106,14 +107,14 @@ _"Hey, let's keep this professional! Can we bring the focus back to the task? Wh
 
     async def llm_node(self, chat_ctx, tools, model_settings):
         ctx = self.session.userdata["ctx"]
-        
+
         elapsedMinutes = self.getTimeContext()
 
         latestCode = ctx.proc.userdata.get("latestCode", "")
 
         contentDict = {
             "cumulativeElapsedMinutes": elapsedMinutes,
-            "currentCode": latestCode, 
+            "currentCode": latestCode,
         }
 
         content = json.dumps(contentDict)
@@ -121,12 +122,8 @@ _"Hey, let's keep this professional! Can we bring the focus back to the task? Wh
             role="user",
             content=content
         )
-        
+
         return Agent.default.llm_node(self, chat_ctx, tools, model_settings)
-
-
-
-
 
     # All video-related methods commented out for voice-only mode
     # def _setup_video_callbacks(self): ...
@@ -173,7 +170,8 @@ async def entrypoint(ctx: JobContext):
     if thread_id:
         logger.info(f"Using threadId from metadata: {thread_id}")
     else:
-        logger.info("No threadId provided - LangGraph will create new conversation state")
+        logger.info(
+            "No threadId provided - LangGraph will create new conversation state")
 
     logger.info(
         f"starting voice assistant for participant {participant.identity} (thread ID: {thread_id or 'new'})"
@@ -188,7 +186,7 @@ async def entrypoint(ctx: JobContext):
 
     ctx.proc.userdata["initialConversationState"] = ConversationalState(
         messages=[],
-        questionDescription="Return square of a number.",
+        questionDescription="",
         currentNode="1_introduction",
     )
     ctx.proc.userdata["latestCode"] = ""
@@ -202,7 +200,8 @@ async def entrypoint(ctx: JobContext):
         llm=LangGraphAdapter(
             graph,
             ctx=ctx,
-            config={"configurable": {"thread_id": thread_id}} if thread_id else {},
+            config={"configurable": {"thread_id": thread_id}
+                    } if thread_id else {},
         ),
         userdata={"ctx": ctx},
         # llm=langchain.LLMAdapter(
