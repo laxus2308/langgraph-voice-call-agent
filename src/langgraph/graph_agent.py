@@ -1,3 +1,4 @@
+import logfire
 import os
 from typing import Annotated, Literal, TypedDict, Optional
 import uuid
@@ -13,7 +14,6 @@ from dotenv import load_dotenv
 from langchain_core.runnables import RunnableConfig
 from langgraph.prebuilt import ToolNode
 load_dotenv()
-import logfire
 # Define allowed transitions (adjacency map) for reachability validation
 # ALLOWED_TRANSITIONS = {
 #     "introduction": ["question"],
@@ -45,7 +45,9 @@ The score is defined as the sum of unique values in a valid path.
 Return the maximum score you can obtain of all possible valid paths. Since the answer may be too large, return it modulo 109 + 7.
 """
 
-# Maintain the state 
+# Maintain the state
+
+
 class ConversationalState(TypedDict):
     """State that gets passed between nodes."""
     messages: Annotated[list, add_messages]  # Conversation history
@@ -55,13 +57,15 @@ class ConversationalState(TypedDict):
 
 model = ChatGoogleGenerativeAI(model="gemini-2.5-flash")
 
+
 def createTool(prompt, toolName, nextNode):
     @tool(description=prompt, name_or_callable=toolName)
     def custom_tool(
         tool_call_id: Annotated[str, InjectedToolCallId],
     ):
         print(f"🔀 Proceeding to next node: {nextNode}")
-        logfire.info(f"Tool '{toolName}' called. Transitioning to node '{nextNode}'.")
+        logfire.info(
+            f"Tool '{toolName}' called. Transitioning to node '{nextNode}'.")
         return Command(
             # goto=nextNode,
             update={
@@ -197,7 +201,8 @@ problem_design_agent = create_agent(
 
 **Time Allocation:** 1-2 minutes (cumulative: 2-3 min)
 """,
-    tools=[goToDesignBruteForceTool, goToDesignTwoPointerTool, goToDesignOtherTool],
+    tools=[goToDesignBruteForceTool,
+           goToDesignTwoPointerTool, goToDesignOtherTool],
     state_schema=ConversationalState
 )
 
@@ -229,7 +234,8 @@ designBruteForceAgent = create_agent(
 
 **Time Allocation:** Remaining time in design phase (cumulative: up to 5 min)
 """,
-    tools=[goToImplementationBruteForceTool, goToDesignTwoPointerTool, goToDesignOtherTool],
+    tools=[goToImplementationBruteForceTool,
+           goToDesignTwoPointerTool, goToDesignOtherTool],
     state_schema=ConversationalState
 )
 
@@ -262,7 +268,8 @@ designTwoPointerAgent = create_agent(
 
 **Time Allocation:** Remaining time in design phase (cumulative: up to 5 min)
 """,
-    tools=[goToImplementationTwoPointerTool, goToDesignBruteForceTool, goToDesignOtherTool],
+    tools=[goToImplementationTwoPointerTool,
+           goToDesignBruteForceTool, goToDesignOtherTool],
     state_schema=ConversationalState
 )
 
@@ -294,10 +301,10 @@ designOtherAgent = create_agent(
 
 **Time Allocation:** Remaining time in design phase (cumulative: up to 5 min)
 """,
-    tools=[goToImplementationOtherTool, goToDesignBruteForceTool, goToDesignTwoPointerTool],
+    tools=[goToImplementationOtherTool,
+           goToDesignBruteForceTool, goToDesignTwoPointerTool],
     state_schema=ConversationalState
 )
-
 
 
 implementationBruteForceAgent = create_agent(
@@ -463,7 +470,6 @@ implementationOtherAgent = create_agent(
 )
 
 
-
 testingAgent = create_agent(
     model,
     system_prompt=f"""
@@ -578,6 +584,7 @@ agents = {
     "6_graceful_conclusion": gracefulConclusionAgent
 }
 
+
 def createNode(node: str):
     def nodeFunction(state: ConversationalState):
         agent = agents.get(node)
@@ -591,12 +598,12 @@ def createNode(node: str):
         updateState = {}
         if "messages" in response:
             updateState["messages"] = response["messages"]
-            print("response: ", response["messages"] )
+            print("response: ", response["messages"])
         if "currentNode" in response:
             updateState["currentNode"] = response["currentNode"]
 
         if "currentNode" in response:
-            return Command(goto=response["currentNode"], update=updateState) 
+            return Command(goto=response["currentNode"], update=updateState)
         else:
             # Early exit via Command
             return Command(goto=END, update=updateState)
@@ -608,7 +615,7 @@ def dispatcherNode(state: ConversationalState):
     current = state.get("currentNode", "")
     print(f"🔀 Dispatcher: Routing to node '{current}'")
     logfire.info(f"Dispatcher routing to node: {current}")
-    
+
     # Route to the current node
     return Command(goto=current, update=state)
 
@@ -627,12 +634,12 @@ gracefulConclusionNode = createNode("6_graceful_conclusion")
 
 
 def create_interview_graph():
-    """Create the interview graph with single-node-per-call execution pattern."""    
+    """Create the interview graph with single-node-per-call execution pattern."""
     graph = StateGraph(state_schema=ConversationalState)
 
     # Add dispatcher node to route to current node
     graph.add_node("dispatcher", dispatcherNode)
-    
+
     # Add actual nodes
     graph.add_node("1_introduction", introductionNode)
     graph.add_node("2_problem_design", problemDesignNode)
@@ -641,8 +648,10 @@ def create_interview_graph():
     graph.add_node("2b_design_two_pointer", designTwoPointerNode)
     graph.add_node("2c_design_other", designOtherNode)
     # graph.add_node("3_implementation", forceImplementationNode)
-    graph.add_node("3a_implementation_brute_force", implementationBruteForceNode)
-    graph.add_node("3b_implementation_two_pointer", implementationTwoPointerNode)
+    graph.add_node("3a_implementation_brute_force",
+                   implementationBruteForceNode)
+    graph.add_node("3b_implementation_two_pointer",
+                   implementationTwoPointerNode)
     graph.add_node("3c_implementation_other", implementationOtherNode)
     graph.add_node("4_testing_phase", testingNode)
     graph.add_node("5_complexity_discussion", complexityDiscussionNode)
@@ -669,7 +678,7 @@ def create_interview_graph():
 #         updateState["currentNode"] = response["currentNode"]
 
 #     if "currentNode" in response:
-#         return Command(goto=response["currentNode"], update=updateState) 
+#         return Command(goto=response["currentNode"], update=updateState)
 #     # Early exit via Command
 #     return Command(goto=END, update=updateState)
 
@@ -713,7 +722,7 @@ def create_interview_graph():
 # )
 
 # designDiscussionAgent = create_agent(
-#     model, 
+#     model,
 #     system_prompt=f"""
 # {questionDescription}
 
@@ -766,8 +775,6 @@ def create_interview_graph():
 #     toolName="go_back_to_design_discussion",
 #     nextNode="2a_design_discussion"
 # )
-
-
 
 
 # gracefulConclusionAgent = create_agent(
@@ -857,7 +864,7 @@ def create_interview_graph():
 #     return Command(goto=END, update=updateState)
 
 # # Create system prompt based on given question
-# # Is called every time when the node is reached 
+# # Is called every time when the node is reached
 # @dynamic_prompt
 # def questionAgentPrompt(request: ModelRequest) -> str:
 #     """Dynamically generate the prompt for the question agent based on state."""
@@ -874,7 +881,7 @@ def create_interview_graph():
 #     toolName="go_to_conclusion",
 #     nextNode="conclusion"
 # )
-    
+
 # question_agent = create_agent(
 #     model,
 #     middleware=[questionAgentPrompt],
@@ -903,7 +910,7 @@ def create_interview_graph():
 #     print("\n🤖 [MIRA CONCLUSION]\n")
 #     response = conclusion_agent.invoke({"messages": state["messages"]})
 #     updateState = {}
-  
+
 #     if "messages" in response:
 #         updateState["messages"] = response["messages"]
 #     if "currentNode" in response:
@@ -916,17 +923,17 @@ def create_interview_graph():
 #     current = state.get("currentNode", "")
 #     print(f"🔀 Dispatcher: Routing to node '{current}'")
 #     logfire.info(f"Dispatcher routing to node: {current}")
-    
+
 #     # Route to the current node
 #     return Command(goto=current, update=state)
 
 # def create_interview_graph():
-#     """Create the interview graph with single-node-per-call execution pattern."""    
+#     """Create the interview graph with single-node-per-call execution pattern."""
 #     graph = StateGraph(state_schema=ConversationalState)
 
 #     # Add dispatcher node to route to current node
 #     graph.add_node("dispatcher", dispatcherNode)
-    
+
 #     # Add actual nodes
 #     graph.add_node("1_introduction", introductionNode)
 #     graph.add_node("2_problem_design", problemDesignNode)
